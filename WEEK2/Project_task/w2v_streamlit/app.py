@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
 
 from utils.w2v_utils import (
     train_word2vec, load_glove, analogy, tokenize,
@@ -58,7 +59,6 @@ CUSTOM_CSS = """
   --font-display: 'Space Grotesk', 'Inter', sans-serif;
 }
 
-/* Animated background */
 @keyframes bgShift {
   0%   { background-position: 0% 50%;   }
   50%  { background-position: 100% 50%; }
@@ -76,7 +76,6 @@ html, body, [data-testid="stAppViewContainer"] {
   font-family: var(--font-body) !important;
 }
 
-/* Floating dot texture */
 [data-testid="stAppViewContainer"]::before {
   content: "";
   position: fixed; inset: 0;
@@ -96,7 +95,6 @@ html, body, [data-testid="stAppViewContainer"] {
 
 #MainMenu, footer, header[data-testid="stHeader"] { visibility: hidden; height: 0; }
 
-/* Sidebar navigation */
 [data-testid="stSidebar"] {
   background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%) !important;
   border-right: 1px solid var(--border);
@@ -135,7 +133,6 @@ h1, h2, h3, h4, h5 {
 h1 { font-weight: 800 !important; }
 h2 { font-weight: 700 !important; }
 
-/* Hero banner with sheen */
 @keyframes heroIn {
   from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -182,7 +179,6 @@ h2 { font-weight: 700 !important; }
   background: #7c5cff44; border-color: #7c5cff; transform: translateY(-1px);
 }
 
-/* Animated cards */
 @keyframes cardIn {
   from { opacity: 0; transform: translateY(10px) scale(.98); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
@@ -203,7 +199,6 @@ h2 { font-weight: 700 !important; }
 .glass-card:hover { border-color: #7c5cff88; transform: translateY(-2px); }
 .glass-card:hover::after { opacity: 1; }
 
-/* Metric cards with staggered reveal */
 @keyframes pulseGlow {
   0%, 100% { box-shadow: 0 0 0 0 #7c5cff55; }
   50%      { box-shadow: 0 0 0 8px #7c5cff00; }
@@ -245,7 +240,6 @@ h2 { font-weight: 700 !important; }
 }
 .metric-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
 
-/* Section headers with pulsing dot */
 .section-title {
   display: flex; align-items: center; gap: 10px; margin: 22px 0 10px 0;
 }
@@ -263,7 +257,6 @@ h2 { font-weight: 700 !important; }
   padding: 3px 9px; border-radius: 999px;
 }
 
-/* Interactive buttons */
 .stButton > button {
   background: linear-gradient(90deg, var(--accent), var(--accent-2)) !important;
   color: #0b1020 !important; border: none !important;
@@ -286,7 +279,6 @@ h2 { font-weight: 700 !important; }
 .stButton > button:hover::after { left: 100%; }
 .stButton > button:active { transform: translateY(0); }
 
-/* Inputs */
 .stTextInput input, .stTextArea textarea, .stSelectbox > div, .stNumberInput input {
   background: var(--surface) !important;
   border: 1px solid var(--border) !important;
@@ -299,7 +291,6 @@ h2 { font-weight: 700 !important; }
   box-shadow: 0 0 0 3px #7c5cff33 !important;
 }
 
-/* Tabs */
 .stTabs [data-baseweb="tab-list"] {
   gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 6px;
 }
@@ -317,7 +308,6 @@ h2 { font-weight: 700 !important; }
   box-shadow: 0 6px 18px #7c5cff55;
 }
 
-/* Progress bar */
 .stProgress > div > div > div > div {
   background: linear-gradient(90deg, var(--accent), var(--accent-2)) !important;
 }
@@ -342,7 +332,6 @@ h2 { font-weight: 700 !important; }
   background: var(--surface) !important;
 }
 
-/* Comparison table */
 .cmp-table {
   width: 100%; border-collapse: separate; border-spacing: 0;
   border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
@@ -366,7 +355,6 @@ h2 { font-weight: 700 !important; }
 .pill-lose { background: rgba(248,113,113,.18); color: #f87171; }
 .pill-mid  { background: rgba(251,191,36,.18); color: #fbbf24; }
 
-/* Leaderboard */
 .leaderboard { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 20px 0; }
 .lb-row {
   display: grid; grid-template-columns: 40px 1fr auto auto;
@@ -472,6 +460,66 @@ def style_fig(fig):
     return fig
 
 
+def make_pca_2d(vectors):
+    return PCA(n_components=2, random_state=42).fit_transform(vectors)
+
+
+def make_tsne_2d(vectors):
+    n = vectors.shape[0]
+    perplexity = max(2, min(30, n - 1))
+    return TSNE(
+        n_components=2, perplexity=perplexity, random_state=42, init="pca"
+    ).fit_transform(vectors)
+
+
+def make_tsne_3d(vectors):
+    n = vectors.shape[0]
+    perplexity = max(2, min(30, n - 1))
+    return TSNE(
+        n_components=3, perplexity=perplexity, random_state=42, init="pca"
+    ).fit_transform(vectors)
+
+
+def scatter_2d_plot(words, coords, groups, title):
+    df = pd.DataFrame({
+        "x": coords[:, 0], "y": coords[:, 1],
+        "word": words, "group": groups,
+    })
+    fig = px.scatter(
+        df, x="x", y="y", text="word", color="group",
+        title=title, height=560,
+    )
+    fig.update_traces(
+        textposition="top center",
+        marker=dict(size=11, line=dict(width=1, color="#0b1020")),
+    )
+    fig.update_layout(showlegend=True)
+    return style_fig(fig)
+
+
+def scatter_3d_plot(words, coords, groups, title):
+    df = pd.DataFrame({
+        "x": coords[:, 0], "y": coords[:, 1], "z": coords[:, 2],
+        "word": words, "group": groups,
+    })
+    fig = px.scatter_3d(
+        df, x="x", y="y", z="z", text="word", color="group",
+        title=title, height=640,
+    )
+    fig.update_traces(
+        marker=dict(size=6, line=dict(width=1, color="#0b1020")),
+        textposition="top center",
+    )
+    fig.update_layout(
+        scene=dict(
+            xaxis=dict(gridcolor="rgba(255,255,255,.1)", color="#a7b0c8"),
+            yaxis=dict(gridcolor="rgba(255,255,255,.1)", color="#a7b0c8"),
+            zaxis=dict(gridcolor="rgba(255,255,255,.1)", color="#a7b0c8"),
+        ),
+    )
+    return style_fig(fig)
+
+
 # ===========================================================================
 # 3. CACHED LOADERS & CORPUS
 # ===========================================================================
@@ -554,9 +602,9 @@ if page.startswith("1."):
     hero(
         "Train Word2Vec on Small Corpus",
         "Build a Skip-gram or CBOW model with Gensim, inspect vocabulary, query nearest neighbours, and view embeddings.",
-        badges=["Gensim", "Skip-gram", "CBOW", "t-SNE"],
+        badges=["Gensim", "Skip-gram", "CBOW", "PCA", "t-SNE"],
     )
-    tabs = st.tabs(["Train & Explore", "Nearest Words Chart", "Embedding Visualization"])
+    tabs = st.tabs(["Train & Explore", "Nearest Words Chart", "PCA 2-D", "t-SNE 2-D"])
 
     with tabs[0]:
         section("Hyper-parameters", "vector_size - window - sg - epochs")
@@ -619,13 +667,39 @@ if page.startswith("1."):
 
     with tabs[2]:
         m = st.session_state.get("small_w2v") or get_small_w2v()
-        section("Small Corpus Embeddings", "t-SNE projection")
+        section("Small Corpus Embeddings - PCA 2-D", "PCA")
         words = [w for w in ["king", "queen", "man", "woman", "prince", "princess",
                              "dog", "cat", "fox", "quick"] if w in m.wv]
         if len(words) >= 3:
             vectors = np.vstack([m.wv[w] for w in words])
-            fig = embedding_scatter(words, vectors, method="t-SNE")
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            coords = make_pca_2d(vectors)
+            groups = [
+                "royal" if w in {"king", "queen", "prince", "princess"}
+                else "animal" if w in {"dog", "cat", "fox"}
+                else "other" for w in words
+            ]
+            st.plotly_chart(
+                scatter_2d_plot(words, coords, groups, "Word Embeddings (PCA 2-D)"),
+                use_container_width=True,
+            )
+
+    with tabs[3]:
+        m = st.session_state.get("small_w2v") or get_small_w2v()
+        section("Small Corpus Embeddings - t-SNE 2-D", "t-SNE")
+        words = [w for w in ["king", "queen", "man", "woman", "prince", "princess",
+                             "dog", "cat", "fox", "quick"] if w in m.wv]
+        if len(words) >= 3:
+            vectors = np.vstack([m.wv[w] for w in words])
+            coords = make_tsne_2d(vectors)
+            groups = [
+                "royal" if w in {"king", "queen", "prince", "princess"}
+                else "animal" if w in {"dog", "cat", "fox"}
+                else "other" for w in words
+            ]
+            st.plotly_chart(
+                scatter_2d_plot(words, coords, groups, "Word Embeddings (t-SNE 2-D)"),
+                use_container_width=True,
+            )
 
 
 # ===========================================================================
@@ -708,29 +782,51 @@ elif page.startswith("2."):
         else:
             st.info("Enter at least 2 valid words.")
 
-
 # ===========================================================================
-# 7. PAGE 3 - VISUALIZE
+# 7. PAGE 3 - VISUALIZE (PCA / t-SNE side-by-side + dropdown switcher)
 # ===========================================================================
 elif page.startswith("3."):
     hero(
-        "Visualize Embeddings",
-        "Project word vectors to 2-D (PCA / t-SNE) or 3-D and inspect semantic clusters.",
-        badges=["PCA", "t-SNE", "3-D", "Plotly"],
+        "Visualize Embeddings: PCA vs t-SNE",
+        "Compare linear global variance (PCA) with non-linear local neighborhoods (t-SNE) "
+        "using a dropdown switcher or side-by-side view.",
+        badges=["PCA", "t-SNE", "Comparison", "Explained Variance"],
     )
-    tabs = st.tabs(["2-D View", "3-D View", "Vector Stats"])
 
-    c1, c2 = st.columns(2)
+    # -----------------------------------------------------------------------
+    # Controls row
+    # -----------------------------------------------------------------------
+    c1, c2, c3 = st.columns([1, 1, 2])
+
     source = c1.radio(
-        "Model",
-        ["Local GloVe (100-D)", "Built-in 16-D", "Trained Word2Vec (Small Corpus)"],
+        "Embedding Model",
+        [
+            "Local GloVe (100-D)",
+            "Built-in 16-D",
+            "Trained Word2Vec (Small Corpus)",
+        ],
     )
-    method = c2.radio("2-D Method", ["PCA", "t-SNE"])
 
-    default_words = "king, queen, man, woman, prince, princess, dog, cat, fox"
-    words_in = st.text_area("Words (comma separated)", default_words, height=70)
+    view_mode = c2.selectbox(
+        "Visualization Mode",
+        [
+            "Side-by-side comparison (PCA vs t-SNE)",
+            "PCA only (2-D)",
+            "t-SNE only (2-D)",
+        ],
+        index=0,
+    )
+
+    default_words = (
+        "king, queen, man, woman, prince, princess, "
+        "dog, cat, fox, paris, france, london, england"
+    )
+    words_in = c3.text_area("Words (comma separated)", default_words, height=80)
     words = [w.strip().lower() for w in words_in.split(",") if w.strip()]
 
+    # -----------------------------------------------------------------------
+    # Resolve model
+    # -----------------------------------------------------------------------
     if source.startswith("Local GloVe") and GLOVE_PATH:
         kv = load_full_glove(str(GLOVE_PATH))
     elif source.startswith("Built-in"):
@@ -744,66 +840,210 @@ elif page.startswith("3."):
     if missing:
         st.warning(f"Skipping words not in vocabulary: {missing}")
 
-    groups = [
-        "royal" if w in {"king", "queen", "prince", "princess"}
-        else "animal" if w in {"dog", "cat", "fox"}
-        else "other"
-        for w in keep
-    ]
+    if len(keep) < 3:
+        st.warning("Enter at least 3 valid words to visualize.")
+        st.stop()
 
-    with tabs[0]:
-        if len(keep) < 3:
-            st.warning("Enter at least 3 valid words.")
-        else:
-            section("2-D projection", method)
-            vectors = np.vstack([kv[w] for w in keep])
-            fig = embedding_scatter(keep, vectors, method=method, color=groups)
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+    # Group labels for color coding
+    def word_group(w: str) -> str:
+        if w in {"king", "queen", "prince", "princess", "man", "woman"}:
+            return "Royalty / Gender"
+        if w in {"dog", "cat", "fox", "lion", "tiger", "bird"}:
+            return "Animals"
+        if w in {"paris", "france", "london", "england", "berlin", "germany", "tokyo", "japan"}:
+            return "Places"
+        if w in {"free", "win", "winner", "prize", "claim", "urgent", "offer"}:
+            return "Spam Keywords"
+        return "Other"
 
-    with tabs[1]:
-        if len(keep) < 3:
-            st.warning("Enter at least 3 valid words.")
-        else:
-            section("3-D projection", "PCA-3")
-            vectors = np.vstack([kv[w] for w in keep])
-            coords = PCA(n_components=3, random_state=42).fit_transform(vectors)
-            df3 = pd.DataFrame({
-                "x": coords[:, 0], "y": coords[:, 1], "z": coords[:, 2],
-                "word": keep, "group": groups,
-            })
-            fig3 = px.scatter_3d(
-                df3, x="x", y="y", z="z", text="word", color="group",
-                height=600, title="Word Embeddings (3-D PCA)",
+    groups = [word_group(w) for w in keep]
+    vectors = np.vstack([np.asarray(kv[w], dtype=np.float32).ravel() for w in keep])
+
+    # -----------------------------------------------------------------------
+    # Compute projections
+    # -----------------------------------------------------------------------
+    pca_model = PCA(n_components=2, random_state=42)
+    pca_coords = pca_model.fit_transform(vectors)
+    pca_var = pca_model.explained_variance_ratio_ * 100  # percentages
+
+    n = vectors.shape[0]
+    perplexity = max(2, min(30, n - 1))
+    tsne_model = TSNE(
+        n_components=2,
+        perplexity=perplexity,
+        random_state=42,
+        init="pca",
+        learning_rate="auto",
+    )
+    tsne_coords = tsne_model.fit_transform(vectors)
+
+    # -----------------------------------------------------------------------
+    # Metric strip: explained variance & neighborhood summary
+    # -----------------------------------------------------------------------
+    metrics([
+        ("Words", len(keep), "plotted points"),
+        ("PCA PC1", f"{pca_var[0]:.1f}%", "variance explained"),
+        ("PCA PC2", f"{pca_var[1]:.1f}%", "variance explained"),
+        ("t-SNE Perplexity", perplexity, "local neighborhood size"),
+    ])
+
+    # -----------------------------------------------------------------------
+    # Helper: build scatter figures
+    # -----------------------------------------------------------------------
+    def build_scatter(coords, title, xlabel, ylabel):
+        df_plot = pd.DataFrame({
+            "x": coords[:, 0],
+            "y": coords[:, 1],
+            "word": keep,
+            "group": groups,
+        })
+        fig = px.scatter(
+            df_plot,
+            x="x", y="y",
+            text="word",
+            color="group",
+            hover_data={"word": True, "group": True, "x": ":.2f", "y": ":.2f"},
+            title=title,
+            height=520,
+            color_discrete_sequence=[
+                "#7c5cff", "#22d3ee", "#f472b6",
+                "#34d399", "#fbbf24", "#a78bfa",
+            ],
+        )
+        fig.update_traces(
+            textposition="top center",
+            marker=dict(size=12, line=dict(width=1.5, color="#0b1020")),
+        )
+        fig.update_layout(
+            xaxis_title=xlabel,
+            yaxis_title=ylabel,
+            showlegend=True,
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        )
+        return style_fig(fig)
+
+    # -----------------------------------------------------------------------
+    # VIEW 1: Side-by-side comparison
+    # -----------------------------------------------------------------------
+    if view_mode.startswith("Side-by-side"):
+        section("Side-by-Side Comparison", "PCA (global) vs t-SNE (local)")
+        col_left, col_right = st.columns(2)
+
+        with col_left:
+            fig_pca = build_scatter(
+                pca_coords,
+                f"PCA (linear, global variance)",
+                f"PC1 ({pca_var[0]:.1f}%)",
+                f"PC2 ({pca_var[1]:.1f}%)",
             )
-            fig3.update_traces(marker=dict(size=6), textposition="top center")
-            st.plotly_chart(style_fig(fig3), use_container_width=True)
-
-    with tabs[2]:
-        if len(keep) < 2:
-            st.warning("Enter at least 2 valid words.")
-        else:
-            section("Vector Magnitude", "L2 norm per word")
-            vectors = np.vstack([kv[w] for w in keep])
-            norms = np.linalg.norm(vectors, axis=1)
-            fig = px.bar(
-                x=keep, y=norms, color=norms,
-                color_continuous_scale=[[0, "#22d3ee"], [1, "#7c5cff"]],
-                title="L2 norm of each word vector",
+            st.plotly_chart(fig_pca, use_container_width=True)
+            glass(
+                "<p style='margin:0;color:#a7b0c8;font-size:13px;line-height:1.6;'>"
+                "<b style='color:#eef2ff;'>PCA:</b> Linear projection onto directions of "
+                "maximum variance. Axis labels show explained variance %. "
+                "Distances between far clusters are meaningful."
+                "</p>"
             )
-            fig.update_layout(xaxis_title="word", yaxis_title="L2 norm")
-            fig.update_coloraxes(showscale=False)
-            st.plotly_chart(style_fig(fig), use_container_width=True)
 
-            section("Dimension Correlation", "first 30 dims")
-            dim = min(30, vectors.shape[1])
-            corr = np.corrcoef(vectors[:, :dim].T)
-            fig2 = px.imshow(
-                corr,
-                color_continuous_scale=[[0, "#0b1020"], [0.5, "#22d3ee"], [1, "#7c5cff"]],
-                zmin=-1, zmax=1, title="Correlation between embedding dimensions",
+        with col_right:
+            fig_tsne = build_scatter(
+                tsne_coords,
+                f"t-SNE (non-linear, local neighborhoods)",
+                "Dimension 1 (arbitrary)",
+                "Dimension 2 (arbitrary)",
             )
-            st.plotly_chart(style_fig(fig2), use_container_width=True)
+            st.plotly_chart(fig_tsne, use_container_width=True)
+            glass(
+                "<p style='margin:0;color:#a7b0c8;font-size:13px;line-height:1.6;'>"
+                "<b style='color:#eef2ff;'>t-SNE:</b> Non-linear projection that preserves "
+                f"local neighborhoods (perplexity = {perplexity}). "
+                "Tight clusters = semantically similar words. Axes have no unit meaning."
+                "</p>"
+            )
 
+        # Explained variance breakdown
+        section("PCA Explained Variance Breakdown", "why PC1/PC2 matter")
+        var_df = pd.DataFrame({
+            "component": ["PC1", "PC2"],
+            "variance_%": pca_var,
+        })
+        fig_var = px.bar(
+            var_df,
+            x="component",
+            y="variance_%",
+            color="component",
+            text_auto=".2f",
+            color_discrete_sequence=["#7c5cff", "#22d3ee"],
+            title="Explained variance per PCA component",
+        )
+        fig_var.update_layout(showlegend=False, yaxis_title="Variance explained (%)")
+        st.plotly_chart(style_fig(fig_var), use_container_width=True)
+
+    # -----------------------------------------------------------------------
+    # VIEW 2: PCA only
+    # -----------------------------------------------------------------------
+    elif view_mode.startswith("PCA only"):
+        section("PCA 2-D Projection", "linear / global variance")
+        fig_pca = build_scatter(
+            pca_coords,
+            "Word Embeddings - PCA 2-D",
+            f"PC1 ({pca_var[0]:.1f}% variance)",
+            f"PC2 ({pca_var[1]:.1f}% variance)",
+        )
+        st.plotly_chart(fig_pca, use_container_width=True)
+
+        var_df = pd.DataFrame({
+            "component": ["PC1", "PC2"],
+            "variance_%": pca_var,
+        })
+        fig_var = px.bar(
+            var_df,
+            x="component",
+            y="variance_%",
+            color="component",
+            text_auto=".2f",
+            color_discrete_sequence=["#7c5cff", "#22d3ee"],
+            title="Explained variance per component",
+        )
+        fig_var.update_layout(showlegend=False, yaxis_title="Variance (%)")
+        st.plotly_chart(style_fig(fig_var), use_container_width=True)
+
+    # -----------------------------------------------------------------------
+    # VIEW 3: t-SNE only
+    # -----------------------------------------------------------------------
+    else:
+        section("t-SNE 2-D Projection", "non-linear / local neighborhoods")
+        fig_tsne = build_scatter(
+            tsne_coords,
+            "Word Embeddings - t-SNE 2-D",
+            "Dimension 1 (arbitrary units)",
+            "Dimension 2 (arbitrary units)",
+        )
+        st.plotly_chart(fig_tsne, use_container_width=True)
+        glass(
+            "<p style='margin:0;color:#a7b0c8;font-size:13px;line-height:1.6;'>"
+            f"<b style='color:#eef2ff;'>t-SNE parameters:</b> perplexity = {perplexity} "
+            f"(clamped to n-1 = {n - 1}). Words that share context form tight local clusters. "
+            "Distances between different clusters are not directly comparable."
+            "</p>"
+        )
+
+    # -----------------------------------------------------------------------
+    # Compact comparison table
+    # -----------------------------------------------------------------------
+    section("PCA vs t-SNE Quick Reference", "how to read the plots")
+    st.markdown(
+        '<table class="cmp-table"><thead><tr>'
+        '<th>Property</th><th>PCA</th><th>t-SNE</th></tr></thead><tbody>'
+        '<tr><td>Type</td><td>Linear</td><td>Non-linear (probabilistic)</td></tr>'
+        '<tr><td>Preserves</td><td>Global variance & distances</td><td>Local neighborhoods / clusters</td></tr>'
+        '<tr><td>Axes meaning</td><td>Variance % explained</td><td>Arbitrary units</td></tr>'
+        '<tr><td>Speed</td><td>Very fast</td><td>Slower</td></tr>'
+        '<tr><td>Determinism</td><td>Deterministic</td><td>Stochastic (random init)</td></tr>'
+        '<tr><td>Best for</td><td>Overall structure & preprocessing</td><td>Discovering tight semantic groups</td></tr>'
+        '</tbody></table>',
+        unsafe_allow_html=True,
+    )
 
 # ===========================================================================
 # 8. PAGE 4 - SPAM DETECTION
